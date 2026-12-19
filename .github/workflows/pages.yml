@@ -1,0 +1,45 @@
+name: Publish portfolio
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Release tag
+        default: portfolio-v1
+        required: true
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+      - name: Download and verify portfolio
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern Anna-Bukhman-Portfolio-Lite.zip --dir "$RUNNER_TEMP"
+          mkdir -p dist
+          unzip -q "$RUNNER_TEMP/Anna-Bukhman-Portfolio-Lite.zip" -d dist
+          cd dist
+          sha256sum --check checksums.sha256
+          rm checksums.sha256
+          test -f index.html
+          test "$(find assets -name "*.mp4" | wc -l)" -eq 35
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+      - name: Publish
+        id: deployment
+        uses: actions/deploy-pages@v4
